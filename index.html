@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кубик Бум</title>
+<meta name="claude:search" content="3D-головоломка в духе кубика Рубика 3×3 в яркой мультяшной стилистике мобильных игр. Игрок крутит слои пальцем или мышью, вращает куб, перемешивает и собирает на время.">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@900&display=swap" rel="stylesheet">
+<style>
+:root{--a:#39b6ff;--b:#3b1f9e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--a:#2468d6;--b:#170c45}}
+:root[data-theme=dark]{--a:#2468d6;--b:#170c45}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden}
+body{font:900 16px Rubik,"Arial Black",sans-serif;color:#fff;background:radial-gradient(circle,var(--a),var(--b));display:flex;flex-direction:column;align-items:center}
+body::before{content:"";position:fixed;inset:-60%;z-index:-1;background:repeating-conic-gradient(#ffffff17 0 10deg,#0000 0 20deg);animation:spin 80s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1,button,.chip{-webkit-text-stroke:5px #000;paint-order:stroke fill}
+h1{font-size:clamp(30px,10vw,52px);color:#ffd500;transform:rotate(-3deg);text-shadow:0 5px 0 #000;margin:10px 0}
+.hud{display:flex;gap:8px}
+.chip{background:#14081fbb;border:3px solid #000;border-radius:14px;padding:4px 8px;min-width:96px;text-align:center;font-size:22px;box-shadow:0 4px #000;font-variant-numeric:tabular-nums}
+.chip small{display:block;font-size:12px;color:#ffd500}
+#stage{flex:1;min-height:0;width:100%;display:grid;place-items:center;perspective:900px;touch-action:none;cursor:grab}
+#cube{width:0;height:0;position:relative;transform-style:preserve-3d}
+.c,.c i,.c b{position:absolute}
+.c{width:var(--s);height:var(--s);left:calc(var(--s)/-2);top:calc(var(--s)/-2);transform-style:preserve-3d}
+.c i{inset:0;background:#17102e;border-radius:10%;backface-visibility:hidden}
+.c b{inset:6%;border-radius:20%;border:2px solid #000;background:var(--c);box-shadow:inset 0 6px #fff7,inset 0 -7px #0003}
+#bar{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(420px,92%);padding:6px 0 16px}
+button{font:inherit;font-size:17px;color:#fff;border:3px solid #000;border-radius:14px;padding:12px 8px;background:var(--c,#2f8bff);box-shadow:inset 0 4px #fff6,inset 0 -5px #0003,0 5px #000;cursor:pointer}
+button:active{transform:translateY(4px);box-shadow:0 1px #000}
+button:focus-visible{outline:3px solid #fff}
+#ov{position:fixed;inset:0;z-index:5;background:#14081fd9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+#ov[hidden]{display:none}
+#ov svg{width:min(190px,45vw);height:auto;aspect-ratio:1;border:5px solid #000;border-radius:32px;box-shadow:0 8px #000}
+#ov p{max-width:320px;line-height:1.4}
+#go{--c:#ffb800;font-size:30px;padding:14px 54px}
+u{position:fixed;top:-20px;width:11px;height:17px;border:2px solid #000;z-index:6;pointer-events:none;animation:fall 2.6s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(800deg)}}
+@media(prefers-reduced-motion:reduce){body::before{animation:none}}
+</style>
+</head>
+<body>
+<h1>Кубик Бум</h1>
+<div class="hud">
+<div class="chip"><small>Время</small><span id="tm">0.0</span></div>
+<div class="chip"><small>Ходы</small><span id="mv">0</span></div>
+<div class="chip"><small>Рекорд</small><span id="bs">—</span></div>
+</div>
+<div id="stage"><div id="cube"></div></div>
+<div id="bar">
+<button id="mix" style="--c:#ffb800">Перемешать</button>
+<button id="undo">Отменить ход</button>
+<button id="auto" style="--c:#24c94f">Авто-сборка</button>
+<button id="view" style="--c:#e83e9b">Вернуть вид</button>
+</div>
+<div id="ov">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<rect width="100" height="100" fill="#4a20c9"/>
+<path fill="#7446ff" d="M50 50L0 12V0H16ZM50 50L40 0H62ZM50 50L84 0H100V14ZM50 50L100 40V62ZM50 50L100 90V100H84ZM50 50L62 100H40ZM50 50L16 100H0V88ZM50 50L0 62V40Z"/>
+<g stroke="#000" stroke-width="3" stroke-linejoin="round">
+<path fill="#ff8a00" d="M28 14L14 26V82L28 72Z"/>
+<path fill="#ffd500" d="M28 72H86L75 85L14 82Z"/>
+<path fill="none" stroke-width="2" d="M28 33L14 45M28 53L14 63M47 72L34 83M67 72L55 84"/>
+<rect x="28" y="14" width="58" height="58" rx="7" fill="#17102e"/>
+</g>
+<g fill="#22d65b"><rect x="31" y="17" width="16" height="16" rx="4"/><rect x="49" y="17" width="16" height="16" rx="4" fill="#ff2e4d"/><rect x="67" y="17" width="16" height="16" rx="4"/><rect x="31" y="35" width="16" height="16" rx="4" fill="#1e7bff"/><rect x="49" y="35" width="16" height="16" rx="4"/><rect x="67" y="35" width="16" height="16" rx="4" fill="#ffd500"/><rect x="31" y="53" width="16" height="16" rx="4"/><rect x="49" y="53" width="16" height="16" rx="4" fill="#ff8a00"/><rect x="67" y="53" width="16" height="16" rx="4"/></g>
+<g stroke="#000" stroke-width="2.5" stroke-linejoin="round" fill="#fff">
+<ellipse cx="45" cy="39" rx="9" ry="10"/><ellipse cx="69" cy="39" rx="9" ry="10"/>
+<path d="M43 55Q57 72 71 55Z"/>
+</g>
+<circle cx="47" cy="41" r="4.5"/><circle cx="67" cy="41" r="4.5"/>
+<g fill="#fff"><circle cx="48.5" cy="39" r="1.5"/><circle cx="68.5" cy="39" r="1.5"/></g>
+<path d="M34 24L54 32M80 24L60 32" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+</svg>
+
+<h1 id="ovT">Кубик Бум</h1>
+<p id="ovP">Тяни по кубику, чтобы крутить слой. Тяни по фону, чтобы повернуть весь куб.</p>
+<button id="go">Играть</button>
+</div>
+<script>
+const S=Math.floor(Math.min((innerWidth||360)*.19,(innerHeight||700)*.1,92));
+cube.style.setProperty('--s',S+'px');
+const F=[[1,0,0,'#ff2e4d','rotateY(90deg)'],[-1,0,0,'#ff8a00','rotateY(-90deg)'],[0,-1,0,'#fff','rotateX(90deg)'],[0,1,0,'#ffd500','rotateX(-90deg)'],[0,0,1,'#22d65b','rotateY(0deg)'],[0,0,-1,'#1e7bff','rotateY(180deg)']];
+let cubies,V,drag,hist=[],base=0,moves=0,start=0,armed=false,busy=0,best=0,chain=Promise.resolve();
+try{best=+localStorage.getItem('kb')||0}catch(e){}
+
+function build(){
+  cube.innerHTML='';cubies=[];
+  for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++){
+    const el=document.createElement('div');el.className='c';
+    const q={el,m:new DOMMatrix().translate(x*S,y*S,z*S),s:[]};
+    for(const [a,b,c,col,rot] of F){
+      const f=document.createElement('i');
+      f.style.transform=`${rot} translateZ(${S/2}px)`;f.q=q;f.n=[a,b,c];
+      if(a&&a==x||b&&b==y||c&&c==z){f.innerHTML=`<b style="--c:${col}"></b>`;q.s.push({n:f.n,col})}
+      el.append(f);
+    }
+    el.style.transform=q.m;cube.append(el);cubies.push(q);
+  }
+}
+const dir=(m,v)=>{const p=m.transformPoint({x:v[0],y:v[1],z:v[2],w:0});return[p.x,p.y,p.z]};
+const pos=q=>[q.m.m41,q.m.m42,q.m.m43].map(v=>Math.round(v/S));
+const R=(a,deg)=>new DOMMatrix().rotateAxisAngle(+(a==0),+(a==1),+(a==2),deg);
+
+function turn(a,l,d,ms=170){
+  busy++;
+  return chain=chain.then(()=>new Promise(done=>{
+    const g=cubies.filter(q=>pos(q)[a]==l),t0=performance.now();
+    (function step(t){
+      const k=Math.max(0,Math.min((t-t0)/ms,1)),r=R(a,90*d*k*k*(3-2*k));
+      for(const q of g)q.el.style.transform=r.multiply(q.m);
+      if(k<1)return requestAnimationFrame(step);
+      for(const q of g){
+        q.m=DOMMatrix.fromFloat64Array(R(a,90*d).multiply(q.m).toFloat64Array().map(Math.round));
+        q.el.style.transform=q.m;
+      }
+      busy--;done();
+    })(t0);
+  }));
+}
+function solved(){
+  const f={};
+  return cubies.every(q=>q.s.every(s=>{const k=dir(q.m,s.n).map(Math.round)+'';return(f[k]??=s.col)==s.col}));
+}
+function ui(){mv.textContent=moves;bs.textContent=best?best.toFixed(1):'—'}
+function move(a,l,d){
+  hist.push([a,l,d]);moves++;
+  if(armed&&!start)start=Date.now();
+  ui();turn(a,l,d).then(check);
+}
+function check(){
+  if(!armed||busy||!solved())return;
+  const s=(Date.now()-start)/1000;armed=false;start=0;
+  tm.textContent=s.toFixed(1);
+  if(!best||s<best){best=s;try{localStorage.setItem('kb',s)}catch(e){}}
+  ui();
+  ovT.textContent='Победа!';ovP.textContent=`Время: ${s.toFixed(1)} с. Ходов: ${moves}.`;
+  go.textContent='Ещё раз';ov.hidden=false;
+  for(let i=0;i<70;i++){
+    const c=document.createElement('u');
+    c.style.cssText=`left:${Math.random()*100}%;background:${F[i%6][3]};animation-delay:${Math.random()}s`;
+    document.body.append(c);setTimeout(()=>c.remove(),4000);
+  }
+}
+function scramble(){
+  if(busy)return;
+  build();hist=[];moves=0;start=0;armed=true;tm.textContent='0.0';ui();
+  let last;
+  for(let i=0;i<20;i++){
+    let a;do{a=Math.random()*3|0}while(a==last);last=a;
+    const m=[a,Math.random()<.5?-1:1,Math.random()<.5?-1:1];
+    hist.push(m);turn(...m,70);
+  }
+  base=20;
+}
+function resetView(){V=new DOMMatrix().rotateAxisAngle(1,0,0,18).rotateAxisAngle(0,1,0,24);cube.style.transform=V}
+
+stage.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,f:e.target.closest('i')};stage.setPointerCapture(e.pointerId)};
+stage.onpointerup=stage.onpointercancel=()=>drag=null;
+stage.onpointermove=e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.f){
+    V=new DOMMatrix().rotateAxisAngle(0,1,0,dx*.5).rotateAxisAngle(1,0,0,-dy*.5).multiply(V);
+    cube.style.transform=V;drag.x=e.clientX;drag.y=e.clientY;return;
+  }
+  if(Math.hypot(dx,dy)<14||busy)return;
+  const q=drag.f.q,n=dir(q.m,drag.f.n).map(Math.round);
+  let top=0,d;
+  for(let i=0;i<3;i++){
+    if(n[i])continue;
+    const v=[0,0,0];v[i]=1;
+    const s=dir(V,v),p=(s[0]*dx+s[1]*dy)/(Math.hypot(s[0],s[1])||1);
+    if(Math.abs(p)>Math.abs(top)){top=p;d=v.map(c=>c*Math.sign(p))}
+  }
+  drag=null;
+  if(!d)return;
+  const r=[n[1]*d[2]-n[2]*d[1],n[2]*d[0]-n[0]*d[2],n[0]*d[1]-n[1]*d[0]];
+  const a=r.findIndex(c=>c);
+  move(a,pos(q)[a],r[a]);
+};
+mix.onclick=scramble;
+go.onclick=()=>{ov.hidden=true;scramble()};
+undo.onclick=()=>{
+  if(busy||hist.length<=base)return;
+  const [a,l,d]=hist.pop();moves++;ui();turn(a,l,-d);
+};
+auto.onclick=()=>{
+  if(busy)return;
+  armed=false;start=0;base=0;
+  while(hist.length){const [a,l,d]=hist.pop();turn(a,l,-d,100)}
+};
+view.onclick=resetView;
+setInterval(()=>{if(start)tm.textContent=((Date.now()-start)/1000).toFixed(1)},100);
+build();resetView();ui();
+</script>
+</body>
+</html>
