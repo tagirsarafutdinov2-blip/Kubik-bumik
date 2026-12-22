@@ -1,0 +1,72 @@
+name: Сборка APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Собрать APK
+        run: |
+          set -e
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls -d $ANDROID_HOME/platforms/android-[0-9]* | sort -V | tail -1)/android.jar
+          mkdir -p app/assets app/res/drawable-nodpi app/res/mipmap-anydpi-v26 app/java classes
+          cp "$(ls *.html | head -1)" app/assets/index.html
+          cp "$(ls *.png | head -1)" app/res/drawable-nodpi/art.png
+          cat > app/res/mipmap-anydpi-v26/icon.xml <<'X'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@drawable/art"/>
+            <foreground android:drawable="@android:color/transparent"/>
+          </adaptive-icon>
+          X
+          cat > app/AndroidManifest.xml <<'X'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kubikbum.game">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="Кубик Бум" android:icon="@mipmap/icon">
+              <activity android:name=".MainActivity" android:exported="true"
+                android:screenOrientation="portrait"
+                android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+                android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar.Fullscreen">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          X
+          cat > app/java/MainActivity.java <<'X'
+          package com.kubikbum.game;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          public class MainActivity extends Activity {
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.setBackgroundColor(0xFF3B1F9E);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.getSettings().setTextZoom(100);
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+          }
+          X
+          $BT/aapt2 compile --dir app/res -o res.zip
+          $BT/aapt2 link -o base.apk -I $JAR --manifest app/AndroidManifest.xml -A app/assets res.zip \
+            --min-sdk-version 26 --target-sdk-version 34 \
+            --version-code $GITHUB_RUN_NUMBER --version-name 1.$GITHUB_RUN_NUMBER
+          javac --release 8 -classpath $JAR -d classes app/java/MainActivity.java
+          $BT/d8 --release --min-api 26 --lib $JAR --output . $(find classes -name '*.class')
+          zip -qj base.apk classes.dex
+          $BT/zipalign -f -p 4 base.apk aligned.apk
+          $BT/apksigner sign --ks key.p12 --ks-pass pass:kubikbum --out KubikBum.apk aligned.apk
+      - name: Выложить в Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$GITHUB_RUN_NUMBER" KubikBum.apk -t "Кубик Бум $GITHUB_RUN_NUMBER" -n "Скачай KubikBum.apk и установи на телефон"
