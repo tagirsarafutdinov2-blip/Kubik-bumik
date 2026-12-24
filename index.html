@@ -26,7 +26,7 @@ h1{font-size:clamp(30px,10vw,52px);color:#ffd500;transform:rotate(-3deg);text-sh
 .c{width:var(--s);height:var(--s);left:calc(var(--s)/-2);top:calc(var(--s)/-2);transform-style:preserve-3d}
 .c i{inset:0;background:#17102e;border-radius:10%;backface-visibility:hidden}
 .c b{inset:6%;border-radius:20%;border:2px solid #000;background:var(--c);box-shadow:inset 0 6px #fff7,inset 0 -7px #0003}
-#bar{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(420px,92%);padding:6px 0 16px}
+#bar{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:min(420px,92%);padding:6px 0 16px}
 button{font:inherit;font-size:17px;color:#fff;border:3px solid #000;border-radius:14px;padding:12px 8px;background:var(--c,#2f8bff);box-shadow:inset 0 4px #fff6,inset 0 -5px #0003,0 5px #000;cursor:pointer}
 button:active{transform:translateY(4px);box-shadow:0 1px #000}
 button:focus-visible{outline:3px solid #fff}
@@ -38,6 +38,15 @@ button:focus-visible{outline:3px solid #fff}
 u{position:fixed;top:-20px;width:11px;height:17px;border:2px solid #000;z-index:6;pointer-events:none;animation:fall 2.6s linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(800deg)}}
 @media(prefers-reduced-motion:reduce){body::before{animation:none}}
+#panel{position:fixed;inset:0;z-index:7;background:#14081ff5;overflow:auto;padding:16px;text-align:center}
+#panel[hidden]{display:none}
+#panel p{margin:8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:420px;margin:8px auto 18px}
+.g i{display:inline-block;width:13px;height:13px;border:2px solid #000;border-radius:3px}
+input,select{font:inherit;padding:6px 12px;border:3px solid #000;border-radius:12px;background:#fff;color:#14081f;text-align:center}
+input{user-select:text;-webkit-user-select:text}
+select{margin-top:10px}
+#bar button{font-size:14px;padding:11px 2px}
 </style>
 </head>
 <body>
@@ -45,15 +54,19 @@ u{position:fixed;top:-20px;width:11px;height:17px;border:2px solid #000;z-index:
 <div class="hud">
 <div class="chip"><small>Время</small><span id="tm">0.0</span></div>
 <div class="chip"><small>Ходы</small><span id="mv">0</span></div>
-<div class="chip"><small>Рекорд</small><span id="bs">—</span></div>
+<div class="chip"><small>Монеты</small><span id="cn">0</span></div>
 </div>
+<select id="kind" aria-label="Какой кубик"></select>
 <div id="stage"><div id="cube"></div></div>
 <div id="bar">
 <button id="mix" style="--c:#ffb800">Перемешать</button>
 <button id="undo">Отменить ход</button>
 <button id="auto" style="--c:#24c94f">Авто-сборка</button>
 <button id="view" style="--c:#e83e9b">Вернуть вид</button>
+<button id="sb" style="--c:#8b3dff">Магазин</button>
+<button id="lb" style="--c:#ff6a00">Топ</button>
 </div>
+<div id="panel" hidden></div>
 <div id="ov">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
 <rect width="100" height="100" fill="#4a20c9"/>
@@ -76,86 +89,121 @@ u{position:fixed;top:-20px;width:11px;height:17px;border:2px solid #000;z-index:
 
 <h1 id="ovT">Кубик Бум</h1>
 <p id="ovP">Тяни по кубику, чтобы крутить слой. Тяни по фону, чтобы повернуть весь куб.</p>
+<input id="nick" maxlength="14" aria-label="Твой ник">
 <button id="go">Играть</button>
 </div>
 <script>
-const S=Math.floor(Math.min((innerWidth||360)*.19,(innerHeight||700)*.1,92));
-cube.style.setProperty('--s',S+'px');
-const F=[[1,0,0,'#ff2e4d','rotateY(90deg)'],[-1,0,0,'#ff8a00','rotateY(-90deg)'],[0,-1,0,'#fff','rotateX(90deg)'],[0,1,0,'#ffd500','rotateX(-90deg)'],[0,0,1,'#22d65b','rotateY(0deg)'],[0,0,-1,'#1e7bff','rotateY(180deg)']];
-let cubies,V,drag,hist=[],base=0,moves=0,start=0,armed=false,busy=0,best=0,chain=Promise.resolve();
-try{best=+localStorage.getItem('kb')||0}catch(e){}
-
+const KINDS={'3×3':[3,3,3],'2×2':[2,2,2],'4×4':[4,4,4],'5×5':[5,5,5],'3×3×2':[3,2,3],'4×4×5':[4,5,4]};
+const SKINS={'Классика':[0,'#ff2e4d','#ff8a00','#fff','#ffd500','#22d65b','#1e7bff'],'Неон':[10,'#ff00c8','#ff6a00','#e6ffff','#eaff00','#00ff6a','#00c8ff'],'Конфета':[15,'#ff6f91','#ffb26b','#fff5f8','#ffe66d','#8ee6a8','#8fb8ff'],'Лава':[20,'#d00000','#ff6d00','#ffe8c2','#ffba08','#7a3b2e','#444'],'Океан':[25,'#7209b7','#4361ee','#f1faee','#4cc9f0','#2ec4b6','#f72585'],'Металл':[40,'#ffd60a','#b8733a','#eceff1','#607d8b','#2f2f2f','#ff9500']};
+const THEMES={'Синий':[0,'#39b6ff','#3b1f9e'],'Чёрный':[0,'#2b2b33','#000'],'Фиолет':[5,'#b56bff','#3a0a66'],'Лес':[5,'#5fe08a','#0b4d2c'],'Закат':[10,'#ffb347','#a1124f'],'Розовый':[10,'#ff9ad5','#8a1c7c'],'Космос':[20,'#3d2b8f','#05010f']};
+const F=[[1,0,0,'rotateY(90deg)'],[-1,0,0,'rotateY(-90deg)'],[0,-1,0,'rotateX(90deg)'],[0,1,0,'rotateX(-90deg)'],[0,0,1,'rotateY(0deg)'],[0,0,-1,'rotateY(180deg)']];
+let D=[3,3,3],S,cubies,V,drag,got=new Set(),hist=[],base=0,moves=0,start=0,armed=false,busy=0,chain=Promise.resolve();
+let db={cur:'',users:{},top:{}};
+try{db=JSON.parse(localStorage.getItem('kbdb'))||db}catch(e){}
+db.cur=db.cur||'Игрок';
+const save=()=>{try{localStorage.setItem('kbdb',JSON.stringify(db))}catch(e){}};
+const user=()=>db.users[db.cur]||=({coins:0,own:['Классика','Синий','Чёрный'],skin:'Классика',theme:'Синий'});
+function apply(){const u=user(),t=THEMES[u.theme];document.body.style.setProperty('--a',t[1]);document.body.style.setProperty('--b',t[2]);cn.textContent=u.coins}
+function paint(){const k=SKINS[user().skin];cube.querySelectorAll('b').forEach(b=>b.style.setProperty('--c',k[+b.dataset.i+1]))}
 function build(){
-  cube.innerHTML='';cubies=[];
-  for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++){
-    const el=document.createElement('div');el.className='c';
-    const q={el,m:new DOMMatrix().translate(x*S,y*S,z*S),s:[]};
-    for(const [a,b,c,col,rot] of F){
-      const f=document.createElement('i');
+  S=Math.floor(Math.min((innerWidth||360)*.19,(innerHeight||700)*.095,92)*3/Math.max(...D)/2)*2;
+  cube.style.setProperty('--s',S+'px');cube.innerHTML='';cubies=[];
+  for(let i=0;i<D[0];i++)for(let j=0;j<D[1];j++)for(let k=0;k<D[2];k++){
+    const ix=[i,j,k];if(ix.every((v,a)=>v>0&&v<D[a]-1))continue;
+    const p=ix.map((v,a)=>(v-(D[a]-1)/2)*S),el=document.createElement('div');el.className='c';
+    const q={el,m:new DOMMatrix().translate(...p),s:[]};
+    F.forEach(([a,b,c,rot],n)=>{
+      const f=document.createElement('i'),ax=a?0:b?1:2;
       f.style.transform=`${rot} translateZ(${S/2}px)`;f.q=q;f.n=[a,b,c];
-      if(a&&a==x||b&&b==y||c&&c==z){f.innerHTML=`<b style="--c:${col}"></b>`;q.s.push({n:f.n,col})}
+      if(ix[ax]==(a+b+c>0?D[ax]-1:0)){f.innerHTML=`<b data-i="${n}"></b>`;q.s.push({n:f.n,col:n})}
       el.append(f);
-    }
+    });
     el.style.transform=q.m;cube.append(el);cubies.push(q);
   }
+  paint();
 }
 const dir=(m,v)=>{const p=m.transformPoint({x:v[0],y:v[1],z:v[2],w:0});return[p.x,p.y,p.z]};
-const pos=q=>[q.m.m41,q.m.m42,q.m.m43].map(v=>Math.round(v/S));
+const pos=q=>[q.m.m41,q.m.m42,q.m.m43].map(v=>Math.round(2*v/S));
 const R=(a,deg)=>new DOMMatrix().rotateAxisAngle(+(a==0),+(a==1),+(a==2),deg);
-
 function turn(a,l,d,ms=170){
   busy++;
   return chain=chain.then(()=>new Promise(done=>{
-    const g=cubies.filter(q=>pos(q)[a]==l),t0=performance.now();
+    const g=cubies.filter(q=>pos(q)[a]==l),t0=performance.now(),deg=(D[(a+1)%3]==D[(a+2)%3]?90:180)*d;
     (function step(t){
-      const k=Math.max(0,Math.min((t-t0)/ms,1)),r=R(a,90*d*k*k*(3-2*k));
+      const k=Math.max(0,Math.min((t-t0)/ms,1)),r=R(a,deg*k*k*(3-2*k));
       for(const q of g)q.el.style.transform=r.multiply(q.m);
       if(k<1)return requestAnimationFrame(step);
-      for(const q of g){
-        q.m=DOMMatrix.fromFloat64Array(R(a,90*d).multiply(q.m).toFloat64Array().map(Math.round));
-        q.el.style.transform=q.m;
-      }
+      for(const q of g){q.m=DOMMatrix.fromFloat64Array(R(a,deg).multiply(q.m).toFloat64Array().map(Math.round));q.el.style.transform=q.m}
       busy--;done();
     })(t0);
   }));
 }
-function solved(){
+function faces(){
   const f={};
-  return cubies.every(q=>q.s.every(s=>{const k=dir(q.m,s.n).map(Math.round)+'';return(f[k]??=s.col)==s.col}));
+  for(const q of cubies)for(const s of q.s){const k=dir(q.m,s.n).map(Math.round)+'';f[k]=f[k]===undefined||f[k]===s.col?s.col:-1}
+  return Object.values(f).filter(c=>c>=0);
 }
-function ui(){mv.textContent=moves;bs.textContent=best?best.toFixed(1):'—'}
-function move(a,l,d){
-  hist.push([a,l,d]);moves++;
-  if(armed&&!start)start=Date.now();
-  ui();turn(a,l,d).then(check);
-}
+function ui(){mv.textContent=moves}
+function move(a,l,d){hist.push([a,l,d]);moves++;if(armed&&!start)start=Date.now();ui();turn(a,l,d).then(check)}
 function check(){
-  if(!armed||busy||!solved())return;
-  const s=(Date.now()-start)/1000;armed=false;start=0;
-  tm.textContent=s.toFixed(1);
-  if(!best||s<best){best=s;try{localStorage.setItem('kb',s)}catch(e){}}
-  ui();
-  ovT.textContent='Победа!';ovP.textContent=`Время: ${s.toFixed(1)} с. Ходов: ${moves}.`;
-  go.textContent='Ещё раз';ov.hidden=false;
-  for(let i=0;i<70;i++){
-    const c=document.createElement('u');
-    c.style.cssText=`left:${Math.random()*100}%;background:${F[i%6][3]};animation-delay:${Math.random()}s`;
-    document.body.append(c);setTimeout(()=>c.remove(),4000);
+  if(!armed||busy)return;
+  const u=user(),done=faces();
+  for(const c of done)if(!got.has(c)){got.add(c);u.coins++}
+  if(done.length==6){
+    const s=(Date.now()-start)/1000,bonus=Math.max(...D)*3,list=db.top[kind.value]||=[];
+    armed=false;start=0;u.coins+=bonus;tm.textContent=s.toFixed(1);
+    list.push({n:db.cur,t:s});list.sort((a,b)=>a.t-b.t);list.splice(10);
+    ovT.textContent='Победа!';ovP.textContent=`Время: ${s.toFixed(1)} с. Бонус: ${bonus} монет.`;
+    go.textContent='Ещё раз';ov.hidden=false;
+    for(let i=0;i<70;i++){
+      const c=document.createElement('u');
+      c.style.cssText=`left:${Math.random()*100}%;background:${SKINS[u.skin][1+i%6]};animation-delay:${Math.random()}s`;
+      document.body.append(c);setTimeout(()=>c.remove(),4000);
+    }
   }
+  save();apply();
 }
+function reset(){build();hist=[];base=0;moves=0;start=0;armed=false;tm.textContent='0.0';ui()}
 function scramble(){
   if(busy)return;
-  build();hist=[];moves=0;start=0;armed=true;tm.textContent='0.0';ui();
+  reset();armed=true;got=new Set();
   let last;
-  for(let i=0;i<20;i++){
+  for(let i=0;i<8+Math.max(...D)*4;i++){
     let a;do{a=Math.random()*3|0}while(a==last);last=a;
-    const m=[a,Math.random()<.5?-1:1,Math.random()<.5?-1:1];
-    hist.push(m);turn(...m,70);
+    const m=[a,2*(Math.random()*D[a]|0)-(D[a]-1),Math.random()<.5?-1:1];
+    hist.push(m);turn(...m,60);
   }
-  base=20;
+  base=hist.length;
+  chain=chain.then(()=>faces().forEach(c=>got.add(c)));
 }
 function resetView(){V=new DOMMatrix().rotateAxisAngle(1,0,0,18).rotateAxisAngle(0,1,0,24);cube.style.transform=V}
-
+function shop(msg=''){
+  const u=user(),sec=(title,obj,key)=>`<h1>${title}</h1><div class="g">`+Object.entries(obj).map(([n,v])=>{
+    const on=u[key]==n,has=u.own.includes(n);
+    return `<button data-k="${key}" data-n="${n}" style="--c:${on?'#24c94f':has?'#2f8bff':'#e83e9b'}">${n}<br>${v.slice(1).map(c=>`<i style="background:${c}"></i>`).join('')}<br>${on?'Выбрано':has?'Выбрать':v[0]+' монет'}</button>`}).join('')+'</div>';
+  panel.innerHTML=`<p>Монеты: ${u.coins}. ${msg}</p>`+sec('Кубики',SKINS,'skin')+sec('Фоны',THEMES,'theme')+'<button data-x>Закрыть</button>';
+  panel.hidden=false;
+}
+sb.onclick=()=>shop();
+lb.onclick=()=>{
+  const l=db.top[kind.value]||[];
+  panel.innerHTML=`<h1>Топ ${kind.value}</h1>`+(l.length?l.map((r,i)=>`<p>${i+1}. ${r.n}: ${r.t.toFixed(1)} с</p>`).join(''):'<p>Пока пусто. Собери кубик первым!</p>')+'<div class="g"><button data-m>Сменить игрока</button><button data-x>Закрыть</button></div>';
+  panel.hidden=false;
+};
+panel.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const {k,n,x,m}=b.dataset;
+  if(x!==undefined||m!==undefined){
+    panel.hidden=true;
+    if(m!==undefined){ovT.textContent='Кубик Бум';ovP.textContent='Впиши ник: у каждого свои монеты и покупки.';go.textContent='Играть';ov.hidden=false}
+    return;
+  }
+  const u=user(),price=(k=='skin'?SKINS:THEMES)[n][0];
+  if(!u.own.includes(n)){if(u.coins<price)return shop('Не хватает монет!');u.coins-=price;u.own.push(n)}
+  u[k]=n;save();apply();paint();shop();
+};
+kind.innerHTML=Object.keys(KINDS).map(k=>`<option>${k}</option>`).join('');
+kind.onchange=()=>{if(busy)return;D=KINDS[kind.value];reset()};
 stage.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,f:e.target.closest('i')};stage.setPointerCapture(e.pointerId)};
 stage.onpointerup=stage.onpointercancel=()=>drag=null;
 stage.onpointermove=e=>{
@@ -167,33 +215,25 @@ stage.onpointermove=e=>{
   }
   if(Math.hypot(dx,dy)<14||busy)return;
   const q=drag.f.q,n=dir(q.m,drag.f.n).map(Math.round);
-  let top=0,d;
+  let best=0,d;
   for(let i=0;i<3;i++){
     if(n[i])continue;
     const v=[0,0,0];v[i]=1;
     const s=dir(V,v),p=(s[0]*dx+s[1]*dy)/(Math.hypot(s[0],s[1])||1);
-    if(Math.abs(p)>Math.abs(top)){top=p;d=v.map(c=>c*Math.sign(p))}
+    if(Math.abs(p)>Math.abs(best)){best=p;d=v.map(c=>c*Math.sign(p))}
   }
   drag=null;
   if(!d)return;
-  const r=[n[1]*d[2]-n[2]*d[1],n[2]*d[0]-n[0]*d[2],n[0]*d[1]-n[1]*d[0]];
-  const a=r.findIndex(c=>c);
+  const r=[n[1]*d[2]-n[2]*d[1],n[2]*d[0]-n[0]*d[2],n[0]*d[1]-n[1]*d[0]],a=r.findIndex(c=>c);
   move(a,pos(q)[a],r[a]);
 };
 mix.onclick=scramble;
-go.onclick=()=>{ov.hidden=true;scramble()};
-undo.onclick=()=>{
-  if(busy||hist.length<=base)return;
-  const [a,l,d]=hist.pop();moves++;ui();turn(a,l,-d);
-};
-auto.onclick=()=>{
-  if(busy)return;
-  armed=false;start=0;base=0;
-  while(hist.length){const [a,l,d]=hist.pop();turn(a,l,-d,100)}
-};
+go.onclick=()=>{if(busy)return;db.cur=nick.value.replace(/[<>&"]/g,'').trim()||'Игрок';save();apply();ov.hidden=true;scramble()};
+undo.onclick=()=>{if(busy||hist.length<=base)return;const [a,l,d]=hist.pop();moves++;ui();turn(a,l,-d)};
+auto.onclick=()=>{if(busy)return;armed=false;start=0;base=0;while(hist.length){const [a,l,d]=hist.pop();turn(a,l,-d,90)}};
 view.onclick=resetView;
 setInterval(()=>{if(start)tm.textContent=((Date.now()-start)/1000).toFixed(1)},100);
-build();resetView();ui();
+nick.value=db.cur;apply();build();resetView();ui();
 </script>
 </body>
 </html>
